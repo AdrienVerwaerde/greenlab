@@ -1,0 +1,16 @@
+{
+  "_comment": "Destination Airbyte 'Postgres'. Airbyte (abctl/kind) atteint le PostgreSQL du docker compose via host.docker.internal. Mot de passe = AIRBYTE_DB_PASSWORD du fichier .env (ne pas committer).",
+  "name": "GreenLab PostgreSQL (raw)",
+  "destinationType": "postgres",
+  "configuration": {
+    "host": "host.docker.internal",
+    "port": 5432,
+    "database": "greenlab",
+    "schema": "raw",
+    "username": "airbyte_user",
+    "password": "<AIRBYTE_DB_PASSWORD>",
+    "ssl_mode": { "mode": "disable" },
+    "tunnel_method": { "tunnel_method": "NO_TUNNEL" },
+    "disable_type_dedupe": false
+  }
+}

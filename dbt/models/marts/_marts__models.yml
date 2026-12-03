@@ -1,0 +1,425 @@
+version: 2
+
+# Couche marts : schéma en étoile exposé aux Data Scientists (rôle ds_reader, lecture seule).
+#   fct_weather_observations  --(station_id)-->  dim_weather_stations
+#                             --(date_key)---->  dim_date
+#
+# Étape 3 : contrats DBT "enforced" -> DBT crée les tables avec types, clés primaires,
+# clés étrangères, contraintes d'unicité, NOT NULL et CHECK appliqués par PostgreSQL.
+# Index déclarés dans la config des modèles (créés par DBT à la matérialisation).
+
+models:
+  # ---------------------------------------------------------------------------
+  - name: dim_weather_stations
+    description: '{{ doc("dim_weather_stations") }}'
+    config:
+      contract: {enforced: true}
+      # Pas d'index supplémentaire : 6 lignes, la PK (index B-tree implicite) suffit.
+    constraints:
+      - type: primary_key
+        columns: [station_id]
+    columns:
+      - name: station_id
+        description: Identifiant de la station dans son réseau d'origine (ex. 07015, ILAMAD25).
+        data_type: varchar(20)
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - name: station_name
+        description: Nom de la station.
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: network
+        description: Réseau source (InfoClimat ou Weather Underground).
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: check
+            expression: "network in ('InfoClimat', 'Weather Underground')"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["InfoClimat", "Weather Underground"]
+      - name: station_type
+        description: "Type de station : synop (Météo-France), static (InfoClimat), amateur (WU)."
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["synop", "static", "amateur"]
+      - name: latitude
+        description: Latitude WGS84 (degrés décimaux, Nord positif).
+        data_type: numeric(8,5)
+        constraints:
+          - type: check
+            expression: "latitude between -90 and 90"
+        data_tests:
+          - not_null
+          # Règle métier : stations de la zone de desserte GreenLab (Hauts-de-France / frontière belge)
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 49.9, max_value: 51.5}
+      - name: longitude
+        description: Longitude WGS84 (degrés décimaux, Est positif).
+        data_type: numeric(8,5)
+        constraints:
+          - type: check
+            expression: "longitude between -180 and 180"
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1.5, max_value: 4.3}
+      - name: elevation_m
+        description: Altitude en mètres.
+        data_type: numeric(7,1)
+      - name: city
+        description: Commune de la station.
+        data_type: text
+      - name: state
+        description: Région / état (non renseigné par les sources, "-/-" côté WU).
+        data_type: text
+      - name: country_code
+        description: Code pays ISO 3166-1 alpha-2.
+        data_type: text
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["FR", "BE"]
+      - name: timezone
+        description: Fuseau IANA utilisé pour convertir heure locale <-> UTC.
+        data_type: text
+        constraints: [{type: not_null}]
+      - name: hardware
+        description: Matériel de la station (stations amateurs uniquement).
+        data_type: text
+      - name: software
+        description: Logiciel d'acquisition (stations amateurs uniquement).
+        data_type: text
+      - name: license
+        description: Licence des données (InfoClimat).
+        data_type: text
+      - name: license_url
+        description: Lien vers le texte de la licence.
+        data_type: text
+      - name: data_provider
+        description: Fournisseur de la donnée.
+        data_type: text
+      - name: metadata_url
+        description: Fiche de métadonnées de la station chez le fournisseur.
+        data_type: text
+      - name: nominal_interval_minutes
+        description: Pas de mesure le plus fréquent observé (5, 10 ou 60 minutes).
+        data_type: smallint
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [5, 10, 15, 30, 60]
+              config: {severity: warn}
+      - name: first_observation_at_utc
+        description: Premier relevé disponible (UTC).
+        data_type: timestamptz
+      - name: last_observation_at_utc
+        description: Dernier relevé disponible (UTC).
+        data_type: timestamptz
+      - name: observation_count
+        description: Nombre de relevés disponibles pour la station.
+        data_type: bigint
+        data_tests:
+          # Une station déclarée sans aucun relevé signale un flux Airbyte cassé
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+
+  # ---------------------------------------------------------------------------
+  - name: dim_date
+    description: Dimension calendrier (1 ligne par jour), clé date_key au format AAAAMMJJ.
+    config:
+      contract: {enforced: true}
+    constraints:
+      - type: primary_key
+        columns: [date_key]
+    columns:
+      - name: date_key
+        description: Clé AAAAMMJJ.
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - name: full_date
+        data_type: date
+        constraints: [{type: not_null}, {type: unique}]
+        data_tests: [unique, not_null]
+      - name: year
+        data_type: smallint
+      - name: quarter
+        data_type: smallint
+      - name: month
+        data_type: smallint
+      - name: month_name
+        data_type: text
+      - name: day_of_month
+        data_type: smallint
+      - name: day_of_week_iso
+        description: 1 = lundi ... 7 = dimanche.
+        data_type: smallint
+      - name: day_name
+        data_type: text
+      - name: iso_week
+        data_type: smallint
+      - name: day_of_year
+        data_type: smallint
+      - name: is_weekend
+        description: Samedi ou dimanche (consommation électrique différente).
+        data_type: boolean
+      - name: meteorological_season
+        description: Saison météorologique (déc-fév = Hiver...).
+        data_type: text
+
+  # ---------------------------------------------------------------------------
+  - name: fct_weather_observations
+    description: '{{ doc("fct_weather_observations") }}'
+    config:
+      contract: {enforced: true}
+      indexes:
+        # La contrainte UNIQUE (station_id, observed_at_utc) crée déjà un index B-tree
+        # couvrant les filtres "station" et "station + période" : pas de doublon.
+        # Index BRIN : la série temporelle est insérée dans l'ordre chronologique, un BRIN
+        # donne les mêmes gains qu'un B-tree pour ~300x moins d'espace (cf. docs/etape3).
+        - columns: [date_key]          # jointure dim_date + agrégations journalières
+          type: brin
+        - columns: [observed_at_utc]   # filtres de période toutes stations confondues
+          type: brin
+    constraints:
+      - type: primary_key
+        columns: [observation_id]
+      - type: unique
+        columns: [station_id, observed_at_utc]
+        # pas de nom explicite : les noms d'index sont uniques par schéma dans PostgreSQL,
+        # un nom fixe entre en collision avec la table temporaire __dbt_tmp lors du rebuild
+      - type: foreign_key
+        columns: [station_id]
+        to: ref('dim_weather_stations')
+        to_columns: [station_id]
+      - type: foreign_key
+        columns: [date_key]
+        to: ref('dim_date')
+        to_columns: [date_key]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_utc]
+      # Règles physiques simples (cohérence entre mesures)
+      - dbt_utils.expression_is_true:
+          name: dew_point_not_above_temperature
+          arguments:
+            # tolérance 0,5 °C : arrondis de la conversion °F -> °C
+            expression: "dew_point_c <= temperature_c + 0.5"
+          config:
+            where: "dew_point_c is not null and temperature_c is not null"
+      - dbt_utils.expression_is_true:
+          name: gust_not_below_mean_wind
+          arguments:
+            expression: "wind_gust_kmh >= wind_speed_kmh"
+          config:
+            where: "wind_gust_kmh is not null and wind_speed_kmh is not null"
+      - dbt_utils.expression_is_true:
+          name: local_time_consistent_with_utc
+          arguments:
+            # écart heure locale / UTC compris entre 0 et +2 h pour les fuseaux CET/CEST
+            expression: "observed_at_local - (observed_at_utc at time zone 'UTC') between interval '0 hour' and interval '2 hours'"
+    columns:
+      - name: observation_id
+        description: Clé technique (hash MD5 de station_id + observed_at_utc).
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Station ayant produit le relevé (FK dim_weather_stations).
+        data_type: varchar(20)
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_weather_stations')
+                field: station_id
+      - name: date_key
+        description: Date locale du relevé (FK dim_date, AAAAMMJJ).
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: source_network
+        description: Réseau d'origine du relevé.
+        data_type: text
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["InfoClimat", "Weather Underground"]
+      - name: observed_at_utc
+        description: Horodatage du relevé en UTC (référence commune à toutes les sources).
+        data_type: timestamptz
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+          - no_observation_gap:
+              name: no_observation_gap_weather_underground
+              arguments:
+                partition_by: station_id
+                max_gap_minutes: 30
+              config:
+                where: "source_network = 'Weather Underground'"
+                severity: warn
+          - no_observation_gap:
+              name: no_observation_gap_infoclimat
+              arguments:
+                partition_by: station_id
+                max_gap_minutes: 120
+              config:
+                where: "source_network = 'InfoClimat'"
+                severity: warn
+      - name: observed_at_local
+        description: Horodatage dans le fuseau de la station (heure légale).
+        data_type: timestamp
+        constraints: [{type: not_null}]
+      - name: temperature_c
+        description: Température de l'air (°C).
+        data_type: numeric(5,1)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: -30, max_value: 45}
+      - name: dew_point_c
+        description: Point de rosée (°C).
+        data_type: numeric(5,1)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: -40, max_value: 35}
+      - name: humidity_pct
+        description: Humidité relative (%).
+        data_type: numeric(5,1)
+        constraints:
+          - type: check
+            expression: "humidity_pct between 0 and 100"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+      - name: pressure_hpa
+        description: Pression ramenée au niveau de la mer (hPa).
+        data_type: numeric(6,1)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 940, max_value: 1060}
+      - name: wind_speed_kmh
+        description: Vent moyen (km/h).
+        data_type: numeric(6,1)
+        constraints:
+          - type: check
+            expression: "wind_speed_kmh >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 200}
+      - name: wind_gust_kmh
+        description: Rafale maximale (km/h). Non mesurée par les stations InfoClimat "static".
+        data_type: numeric(6,1)
+        constraints:
+          - type: check
+            expression: "wind_gust_kmh >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 250}
+      - name: wind_direction_deg
+        description: Direction d'où vient le vent (degrés, 0 = Nord, sens horaire).
+        data_type: numeric(5,1)
+        constraints:
+          - type: check
+            expression: "wind_direction_deg >= 0 and wind_direction_deg <= 360"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 360}
+      - name: wind_direction_cardinal
+        description: Direction du vent sur la rose des 16 vents (normalisée pour toutes les sources).
+        data_type: text
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"]
+      - name: precip_1h_mm
+        description: Précipitations sur 1 h (mm) - InfoClimat.
+        data_type: numeric(7,2)
+        constraints:
+          - type: check
+            expression: "precip_1h_mm >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+      - name: precip_3h_mm
+        description: Précipitations sur 3 h (mm) - InfoClimat.
+        data_type: numeric(7,2)
+        constraints:
+          - type: check
+            expression: "precip_3h_mm >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 200}
+      - name: precip_rate_mm_h
+        description: Intensité de précipitation instantanée (mm/h) - Weather Underground.
+        data_type: numeric(7,2)
+        constraints:
+          - type: check
+            expression: "precip_rate_mm_h >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 300}
+      - name: precip_accum_mm
+        description: >
+          Cumul de précipitations depuis la dernière remise à zéro de la station (mm) -
+          Weather Underground. Attention : La Madeleine remet à zéro à 08:00 locale
+          (journée climatologique), pas à minuit.
+        data_type: numeric(7,2)
+        constraints:
+          - type: check
+            expression: "precip_accum_mm >= 0"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 300}
+      - name: visibility_m
+        description: Visibilité horizontale (m) - station synop uniquement.
+        data_type: numeric(8,0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100000}
+      - name: snow_depth_cm
+        description: Hauteur de neige au sol (cm) - station synop uniquement.
+        data_type: numeric(6,1)
+      - name: cloud_cover_octas
+        description: Nébulosité (octas, 0-8 ; 9 = ciel invisible) - station synop uniquement.
+        data_type: smallint
+        constraints:
+          - type: check
+            expression: "cloud_cover_octas between 0 and 9"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 9}
+      - name: present_weather_code
+        description: Code temps présent OMM (table ww) - station synop uniquement.
+        data_type: text
+      - name: uv_index
+        description: Indice UV - Weather Underground.
+        data_type: smallint
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 15}
+      - name: solar_radiation_wm2
+        description: Rayonnement solaire global (W/m²) - Weather Underground.
+        data_type: numeric(7,1)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1400}
+      - name: loaded_at
+        description: Horodatage de l'extraction Airbyte (_airbyte_extracted_at).
+        data_type: timestamptz
+        constraints: [{type: not_null}]

@@ -1,0 +1,99 @@
+# GreenLab - Forecast 2.0 : socle technique local
+#
+# - postgres : entrepôt analytique (schémas raw / staging / intermediate / marts)
+# - pgadmin  : client SQL web pour vérifier la base (optionnel, profil "ui")
+# - dbt      : environnement d'exécution DBT Core + dbt-postgres (profil "tools")
+# - dbt-docs : sert la documentation DBT et le lineage sur http://localhost:8081 (profil "docs")
+#
+# Airbyte n'est plus distribué en Docker Compose depuis la v1.0 (août 2024) : il est
+# installé avec `abctl` (voir docs/etape0_environnement.md) et écrit dans ce PostgreSQL
+# via host.docker.internal:5432.
+
+name: greenlab
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: greenlab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AIRBYTE_DB_PASSWORD: ${AIRBYTE_DB_PASSWORD}
+      DBT_DB_PASSWORD: ${DBT_DB_PASSWORD}
+      DS_READER_PASSWORD: ${DS_READER_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: greenlab-pgadmin
+    profiles: ["ui"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dbt:
+    build: ./docker/tools
+    image: greenlab-tools:latest
+    container_name: greenlab-dbt
+    profiles: ["tools"]
+    working_dir: /usr/app/dbt
+    environment:
+      DBT_PROFILES_DIR: /usr/app/dbt
+      DBT_HOST: postgres
+      DBT_PORT: 5432
+      DBT_DBNAME: ${POSTGRES_DB}
+      DBT_USER: dbt_user
+      DBT_PASSWORD: ${DBT_DB_PASSWORD}
+      # utilisé uniquement par scripts/load_raw_dev.py (chargement de secours, voir docs)
+      RAW_DB_USER: airbyte_user
+      RAW_DB_PASSWORD: ${AIRBYTE_DB_PASSWORD}
+    volumes:
+      - ./dbt:/usr/app/dbt
+      - ./scripts:/usr/app/scripts:ro
+      - ./data:/usr/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["dbt"]
+    command: ["--version"]
+
+  dbt-docs:
+    image: greenlab-tools:latest
+    container_name: greenlab-dbt-docs
+    profiles: ["docs"]
+    working_dir: /usr/app/dbt
+    environment:
+      DBT_PROFILES_DIR: /usr/app/dbt
+      DBT_HOST: postgres
+      DBT_PORT: 5432
+      DBT_DBNAME: ${POSTGRES_DB}
+      DBT_USER: dbt_user
+      DBT_PASSWORD: ${DBT_DB_PASSWORD}
+    volumes:
+      - ./dbt:/usr/app/dbt
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["dbt"]
+    command: ["docs", "serve", "--host", "0.0.0.0", "--port", "8080", "--no-browser"]
+
+volumes:
+  pgdata:

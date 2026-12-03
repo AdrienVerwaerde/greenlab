@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: stg_weather_underground__observations
+    description: >
+      Relevés Weather Underground : tables journalières empilées, date reconstituée à
+      partir du nom de l'onglet, valeurs texte converties en métrique
+      (°F -> °C, mph -> km/h, inHg -> hPa, in -> mm), heure locale de la station.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_local]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_weather_underground__stations')
+                field: station_id
+      - name: source_table
+        description: Table RAW d'origine (= flux Airbyte = onglet du classeur).
+      - name: observed_at_local
+        data_tests: [not_null]
+      - name: temperature_c
+        data_tests: [not_null]
+      - name: wind_direction_label
+        description: >
+          Libellé brut de direction du vent. Doit exister dans le référentiel
+          wind_direction_cardinals : un nouveau libellé inconnu ferait échouer ce test
+          (et produirait une direction NULL en aval).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_weather_underground__wind_directions')
+                field: raw_label
+              config:
+                where: "wind_direction_label is not null"
+
+  - name: stg_weather_underground__stations
+    description: Métadonnées des stations amateurs (seed fourni par l'équipe projet).
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: timezone
+        data_tests: [not_null]
+
+  - name: stg_weather_underground__wind_directions
+    description: Référentiel libellé brut -> rose des 16 vents + degrés.
+    columns:
+      - name: raw_label
+        data_tests: [unique, not_null]

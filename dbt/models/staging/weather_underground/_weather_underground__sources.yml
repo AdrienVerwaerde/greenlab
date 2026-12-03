@@ -1,0 +1,45 @@
+version: 2
+
+sources:
+  - name: weather_underground
+    description: >
+      Stations amateurs du réseau Weather Underground, ingérées par Airbyte (source
+      "File", format Excel, protocole HTTPS) dans le schéma raw. Chaque onglet du classeur
+      correspond à une journée (nom d'onglet DDMMYY) et devient un flux Airbyte, donc une
+      table RAW `<station>_<DDMMYY>`. Les valeurs sont conservées telles quelles
+      (texte avec unités impériales, heure locale de la station).
+    schema: raw
+    config:
+      loaded_at_field: _airbyte_extracted_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: wu_ichtegem_011024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 011024 (relevés du 01/10/2024, heure locale)"
+      - name: wu_ichtegem_021024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 021024 (relevés du 02/10/2024, heure locale)"
+      - name: wu_ichtegem_031024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 031024 (relevés du 03/10/2024, heure locale)"
+      - name: wu_ichtegem_041024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 041024 (relevés du 04/10/2024, heure locale)"
+      - name: wu_ichtegem_051024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 051024 (relevés du 05/10/2024, heure locale)"
+      - name: wu_ichtegem_061024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 061024 (relevés du 06/10/2024, heure locale)"
+      - name: wu_ichtegem_071024
+        description: "Ichtegem (BE) - station IICHTE19 - onglet 071024 (relevés du 07/10/2024, heure locale)"
+      - name: wu_la_madeleine_011024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 011024 (relevés du 01/10/2024, heure locale)"
+      - name: wu_la_madeleine_021024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 021024 (relevés du 02/10/2024, heure locale)"
+      - name: wu_la_madeleine_031024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 031024 (relevés du 03/10/2024, heure locale)"
+      - name: wu_la_madeleine_041024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 041024 (relevés du 04/10/2024, heure locale)"
+      - name: wu_la_madeleine_051024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 051024 (relevés du 05/10/2024, heure locale)"
+      - name: wu_la_madeleine_061024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 061024 (relevés du 06/10/2024, heure locale)"
+      - name: wu_la_madeleine_071024
+        description: "La Madeleine (FR) - station ILAMAD25 - onglet 071024 (relevés du 07/10/2024, heure locale)"

@@ -1,0 +1,24 @@
+{
+  "_comment": "Sources Airbyte 'Google Sheets' - Weather Underground. La date des relevés n'existe QUE dans le nom de l'onglet (DDMMYY). Le connecteur File (v0.6.1) lit tous les onglets d'un classeur Excel dans un seul flux, ignore 'sheet_name' et ne conserve ni le nom d'onglet ni l'ordre des lignes : la date serait perdue. Le connecteur Google Sheets crée 1 flux par onglet (flux '011024', ...) ; le préfixe de connexion '<station>_' donne les tables raw.wu_<station>_<DDMMYY>. Les classeurs .xlsx d'origine sont convertis en Google Sheets (valeurs inchangées) et partagés en lecture avec le compte de service.",
+  "sourceType": "google-sheets",
+  "credentials_env": "GSHEETS_SA_KEY_FILE",
+  "configuration": {
+    "names_conversion": false,
+    "batch_size": 1000000
+  },
+  "stations": [
+    {
+      "station_id": "IICHTE19",
+      "name": "WU Ichtegem (BE) - IICHTE19",
+      "table_prefix": "wu_ichtegem_",
+      "spreadsheet_id": "https://docs.google.com/spreadsheets/d/1QymubCTxkzfS2YVk5ICZfw8x5bI-1tVZ0JHrtkBjXU4"
+    },
+    {
+      "station_id": "ILAMAD25",
+      "name": "WU La Madeleine (FR) - ILAMAD25",
+      "table_prefix": "wu_la_madeleine_",
+      "spreadsheet_id": "https://docs.google.com/spreadsheets/d/1lMI4XSWwIBoQZTtiqd2gy3uxkMwREbW3nq_jVpiYOpE"
+    }
+  ],
+  "sheets": ["011024", "021024", "031024", "041024", "051024", "061024", "071024"]
+}

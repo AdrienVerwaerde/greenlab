@@ -1,0 +1,38 @@
+version: 2
+
+sources:
+  - name: infoclimat
+    description: >
+      Réseau InfoClimat (open data) : stations de Bergues, Hazebrouck, Armentières et
+      Lille-Lesquin. Fichier JSON ingéré par Airbyte (source "File", format JSON,
+      protocole HTTPS) : un document = une ligne, avec les objets imbriqués
+      (stations, metadata, hourly) conservés en JSONB.
+    schema: raw
+    config:
+      loaded_at_field: _airbyte_extracted_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: infoclimat
+        description: Document JSON brut de l'API InfoClimat (1 ligne par synchronisation).
+        columns:
+          - name: status
+            description: Statut de la réponse de l'API.
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["OK"]
+          - name: stations
+            description: Tableau JSON des métadonnées de stations (id, nom, coordonnées, licence).
+            data_tests: [not_null]
+          - name: metadata
+            description: Dictionnaire JSON "variable -> description,unité".
+          - name: hourly
+            description: >
+              Objet JSON {id_station: [relevés]} + clé technique `_params` (liste des
+              variables). Pas de 10 min (stations "static") ou 1 h (station "synop").
+            data_tests: [not_null]
+          - name: _airbyte_extracted_at
+            description: Horodatage d'extraction Airbyte.
+            data_tests: [not_null]

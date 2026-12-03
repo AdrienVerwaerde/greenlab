@@ -1,0 +1,21 @@
+{
+  "_comment": "Paramètres communs des connexions source -> GreenLab PostgreSQL (raw).",
+  "namespaceDefinition": "destination",
+  "prefix": "",
+  "status": "active",
+  "schedule": {
+    "scheduleType": "cron",
+    "cronExpression": "0 0 * * * ?",
+    "cronTimeZone": "UTC",
+    "_why": "Synchronisation horaire : les stations publient toutes les 5 à 60 min ; le connecteur File relit le fichier complet à chaque passage, une fréquence plus élevée n'apporterait pas de donnée nouvelle tant que les fichiers ne sont pas mis à jour plus souvent. DBT est lancé après la synchro (voir docs/etape1_airbyte.md)."
+  },
+  "streams": [
+    {
+      "syncMode": "full_refresh",
+      "destinationSyncMode": "overwrite",
+      "_why": "Le connecteur File ne supporte pas l'incrémental : il relit tout le fichier. 'Overwrite' évite d'empiler des doublons à chaque synchro (DBT dédoublonne de toute façon sur _airbyte_extracted_at par sécurité)."
+    }
+  ],
+  "nonBreakingSchemasUpdatesBehavior": "propagate_columns",
+  "notifySchemaChanges": true
+}

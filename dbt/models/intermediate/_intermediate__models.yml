@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: int_weather_observations__unioned
+    description: >
+      Union InfoClimat + Weather Underground au format commun (UTC + heure locale,
+      unités métriques, direction du vent en degrés et cardinal). Les colonnes propres
+      à une seule source sont conservées (NULL pour l'autre source).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_utc]
+    columns:
+      - name: observed_at_utc
+        data_tests: [not_null]
+      - name: wind_direction_deg
+        description: >
+          NULL si la station n'a pas transmis de direction (vent calme). Ne doit jamais
+          être NULL quand un libellé de direction existe (sinon libellé non référencé).
+        data_tests:
+          - not_null:
+              config:
+                where: "wind_direction_cardinal is not null"
+
+  - name: int_weather_stations__unioned
+    description: Référentiel unifié des stations + statistiques de couverture.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]

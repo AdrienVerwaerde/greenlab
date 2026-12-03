@@ -1,0 +1,17 @@
+.env
+data/*
+!data/.gitkeep
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+
+__pycache__/
+*.pyc
+.DS_Store
+
+# secrets (clé du compte de service Google, etc.)
+secrets/
+*.key.json

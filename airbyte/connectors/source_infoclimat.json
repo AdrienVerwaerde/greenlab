@@ -1,0 +1,12 @@
+{
+  "_comment": "Source Airbyte 'File (CSV, JSON, Excel, Feather, Parquet)' - réseau InfoClimat. Le document JSON entier devient 1 enregistrement ; les objets imbriqués (stations, hourly, metadata) sont stockés en JSONB, sans transformation.",
+  "name": "InfoClimat - Hauts-de-France",
+  "sourceType": "file",
+  "configuration": {
+    "dataset_name": "infoclimat",
+    "format": "json",
+    "url": "https://s3.eu-west-1.amazonaws.com/course.oc-static.com/projects/922_Data+Engineer/922_P8/Data_Source1_011024-071024.json",
+    "provider": { "storage": "HTTPS", "user_agent": false },
+    "reader_options": "{}"
+  }
+}

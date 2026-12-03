@@ -1,0 +1,15 @@
+# Aucun secret ici : tout vient des variables d'environnement (fichier .env via docker compose)
+greenlab:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'greenlab') }}"
+      user: "{{ env_var('DBT_USER', 'dbt_user') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      # schéma par défaut (les couches surchargent via +schema, cf. macro generate_schema_name)
+      schema: staging
+      threads: 4
+      connect_timeout: 10

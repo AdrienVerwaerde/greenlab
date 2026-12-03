@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: stg_infoclimat__stations
+    description: Stations InfoClimat extraites du tableau JSON `stations` (document le plus récent).
+    columns:
+      - name: station_id
+        description: Identifiant InfoClimat (07015 = Lille-Lesquin synop Météo-France).
+        data_tests: [unique, not_null]
+      - name: station_name
+        data_tests: [not_null]
+      - name: station_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["static", "synop"]
+      - name: latitude
+        data_tests: [not_null]
+      - name: longitude
+        data_tests: [not_null]
+
+  - name: stg_infoclimat__observations
+    description: >
+      Relevés InfoClimat aplatis (1 ligne = 1 station x 1 horodatage UTC), valeurs typées,
+      chaînes vides converties en NULL, dédoublonnés sur la dernière extraction Airbyte.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_utc]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_infoclimat__stations')
+                field: station_id
+      - name: observed_at_utc
+        data_tests: [not_null]
+      - name: temperature_c
+        data_tests: [not_null]

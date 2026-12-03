@@ -1,0 +1,54 @@
+name: greenlab_forecast
+version: "1.0.0"
+config-version: 2
+
+profile: greenlab
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Weather Underground : 1 onglet Excel = 1 journée = 1 flux Airbyte = 1 table RAW
+  # nommée <préfixe>_<DDMMYY>. Ajouter ici les nouvelles journées synchronisées.
+  weather_underground_stations:
+    IICHTE19: wu_ichtegem
+    ILAMAD25: wu_la_madeleine
+  weather_underground_sheet_days: ["011024", "021024", "031024", "041024", "051024", "061024", "071024"]
+
+  # InfoClimat publie les horodatages en UTC ; on calcule l'heure locale avec ce fuseau
+  infoclimat_timezone: "Europe/Paris"
+
+  # Bornes de la dimension calendrier
+  dim_date_start: "2024-01-01"
+  dim_date_end: "2027-12-31"
+
+models:
+  greenlab_forecast:
+    staging:
+      +schema: staging
+      # Tables et non vues : en mode "Overwrite", Airbyte remplace les tables RAW par
+      # DROP TABLE + RENAME ; une vue DBT dépendant d'une table RAW bloque ce DROP et
+      # fait échouer la synchro. Des tables découplent ingestion et transformation.
+      +materialized: table
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+      +grants:
+        select: ["ds_reader"]
+
+seeds:
+  greenlab_forecast:
+    +schema: seeds
+
+data_tests:
+  greenlab_forecast:
+    +store_failures: true
+    +schema: dbt_test__audit

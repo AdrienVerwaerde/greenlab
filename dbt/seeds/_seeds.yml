@@ -1,0 +1,48 @@
+version: 2
+
+seeds:
+  - name: weather_underground_stations
+    description: >
+      Métadonnées des stations amateurs Weather Underground transmises par l'équipe
+      projet (non présentes dans les fichiers de relevés). Le fuseau horaire a été
+      ajouté : les heures des fichiers WU sont en heure locale (vérifié par corrélation
+      avec Lille-Lesquin : meilleur alignement à UTC+2 en octobre = CEST).
+      L'état ("State: -/-") n'est pas renseigné : stocké à NULL.
+    config:
+      column_types:
+        station_id: varchar(20)
+        latitude: numeric(8,5)
+        longitude: numeric(8,5)
+        elevation_m: numeric(7,1)
+        state: varchar(50)
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: timezone
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Europe/Paris", "Europe/Brussels"]
+
+  - name: wind_direction_cardinals
+    description: >
+      Table de correspondance des directions de vent textuelles de Weather Underground
+      (16 points cardinaux + libellés longs "North", "South", "East", "West" rencontrés
+      dans les données) vers un code normalisé et des degrés (0 = Nord, sens horaire).
+    config:
+      column_types:
+        degrees: numeric(5,1)
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: wind_direction_degrees_in_0_360
+          arguments:
+            expression: "degrees >= 0 and degrees < 360"
+    columns:
+      - name: raw_label
+        data_tests: [unique, not_null]
+      - name: cardinal
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"]
